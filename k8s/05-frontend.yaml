@@ -28,9 +28,7 @@ spec:
       #   - name: regcred
       containers:
         - name: frontend
-          # Replace with your registry image (e.g., ghcr.io/<user>/nyampe-frontend:v1.0.0)
-          # or import locally on K3s with: k3s ctr images import nyampe-frontend.tar
-          image: nyampe-frontend:latest
+          image: andyalyf/nyampe-frontend:v1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

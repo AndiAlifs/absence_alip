@@ -17,5 +17,6 @@ data:
   # Keep false in production to avoid creating default demo accounts on every pod boot.
   # See k8s/README.md for safe one-time seeding instructions.
   ENABLE_SEED: "false"
-  # Update to your actual HTTPS domain(s), comma-separated
-  CORS_ORIGINS: "https://attendance.example.com"
+  # Same-origin Ingress (/ and /api on the same IP/domain) does not trigger CORS.
+  # Add your real HTTPS domain(s) here once configured, comma-separated.
+  CORS_ORIGINS: "http://localhost:8090"

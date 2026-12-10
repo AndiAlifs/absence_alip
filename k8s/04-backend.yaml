@@ -49,9 +49,7 @@ spec:
                 - ALL
       containers:
         - name: backend
-          # Replace with your registry image (e.g., ghcr.io/<user>/nyampe-backend:v1.0.0)
-          # or import locally on K3s with: k3s ctr images import nyampe-backend.tar
-          image: nyampe-backend:latest
+          image: andyalyf/nyampe-backend:v1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

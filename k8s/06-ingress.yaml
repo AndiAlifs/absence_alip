@@ -6,21 +6,22 @@ metadata:
   labels:
     app.kubernetes.io/part-of: nyampe-attendance
   annotations:
-    # Automatic HTTPS via cert-manager (browser Geolocation requires HTTPS in production)
-    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    # Uncomment when you attach a domain + cert-manager for HTTPS (required for browser Geolocation):
+    # cert-manager.io/cluster-issuer: "letsencrypt-prod"
     # Optional NGINX Ingress annotations (ignored by Traefik):
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
   # K3s ships with Traefik by default; change to "nginx" if using ingress-nginx on kubeadm
   ingressClassName: traefik
-  tls:
-    - hosts:
-        - attendance.example.com
-      secretName: attendance-tls
+  # Uncomment when ready for HTTPS with a domain (e.g., attendance.yourdomain.com or <VPS-IP>.nip.io):
+  # tls:
+  #   - hosts:
+  #       - attendance.example.com
+  #     secretName: attendance-tls
   rules:
-    - host: attendance.example.com
-      http:
+    # Omit host so http://<VPS-IP> works immediately; add "host: attendance.yourdomain.com" when using a domain.
+    - http:
         paths:
           - path: /api
             pathType: Prefix
