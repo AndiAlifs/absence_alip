@@ -38,7 +38,7 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
           </div>
           <div *ngIf="todayAttendance.work_hours !== null && todayAttendance.work_hours !== undefined" class="mt-4 bg-gradient-to-r from-cyan-50 to-blue-50 p-4 rounded-lg border-l-4 border-cyan-500">
             <p class="text-xs text-gray-600 mb-1">Jam Kerja</p>
-            <p class="text-2xl font-bold text-cyan-700">{{ todayAttendance.work_hours.toFixed(2) }} jam</p>
+            <p class="text-2xl font-bold text-cyan-700">{{ todayAttendance.work_hours | formatHours }}</p>
           </div>
         </div>
 

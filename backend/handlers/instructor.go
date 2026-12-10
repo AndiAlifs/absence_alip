@@ -31,9 +31,11 @@ type StartStudentSessionInput struct {
 }
 
 type EndStudentSessionInput struct {
-	SessionID *uint  `json:"session_id"`
-	StudentID *uint  `json:"student_id"`
-	Notes     string `json:"notes"`
+	SessionID          *uint      `json:"session_id"`
+	StudentID          *uint      `json:"student_id"`
+	Notes              string     `json:"notes"`
+	CustomCheckInTime  *time.Time `json:"custom_check_in_time"`
+	CustomCheckOutTime *time.Time `json:"custom_check_out_time"`
 }
 
 // ==================== STUDENT READ ====================
@@ -183,12 +185,24 @@ func EndStudentSession(c *gin.Context) {
 	}
 
 	checkOut := time.Now()
-	deducted := roundTo2(checkOut.Sub(session.CheckInTime).Hours())
+	if input.CustomCheckOutTime != nil {
+		checkOut = *input.CustomCheckOutTime
+	}
+
+	checkIn := session.CheckInTime
+	if input.CustomCheckInTime != nil {
+		checkIn = *input.CustomCheckInTime
+	}
+
+	deducted := roundTo2(checkOut.Sub(checkIn).Hours())
 	if deducted < 0 {
 		deducted = 0
 	}
 
 	if err := database.DB.Transaction(func(tx *gorm.DB) error {
+		if input.CustomCheckInTime != nil {
+			session.CheckInTime = checkIn
+		}
 		session.CheckOutTime = &checkOut
 		session.DeductedHours = deducted
 		session.Notes = input.Notes

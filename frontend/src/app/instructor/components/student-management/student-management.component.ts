@@ -45,9 +45,9 @@ import { ApiService } from '../../../services/api.service';
                 </div>
                 <p class="text-sm text-slate-500 mt-0.5">{{s.whatsapp}} {{s.meeting_point ? '· ' + s.meeting_point : ''}}</p>
                 <div class="mt-1 flex items-center gap-3">
-                  <span class="text-xs text-slate-600">Total: <strong>{{s.total_quota_hours}} jam</strong></span>
-                  <span class="text-xs" [class.text-red-600]="s.remaining_quota_hours <= 0" [class.text-emerald-700]="s.remaining_quota_hours > 0">
-                    Sisa: <strong>{{s.remaining_quota_hours}} jam</strong>
+                  <span class="text-xs text-slate-600">Total: <strong>{{s.total_quota_hours | formatHours}}</strong></span>
+                  <span class="text-xs" [class.text-red-600]="s.remaining_quota_hours <= 0" [class.text-emerald-600]="s.remaining_quota_hours > 0">
+                    Sisa: <strong>{{s.remaining_quota_hours | formatHours}}</strong>
                   </span>
                 </div>
               </div>
@@ -87,13 +87,13 @@ import { ApiService } from '../../../services/api.service';
               </div>
               <div class="bg-slate-50 rounded-xl p-3">
                 <p class="text-xs text-slate-500">Total Kuota</p>
-                <p class="font-semibold text-slate-800 text-sm mt-0.5">{{detailStudent.total_quota_hours}} jam</p>
+                <p class="font-semibold text-slate-800 text-sm mt-0.5">{{detailStudent.total_quota_hours | formatHours}}</p>
               </div>
 
               <div class="bg-slate-50 rounded-xl p-3">
                 <p class="text-xs text-slate-500">Sisa Kuota</p>
                 <p class="font-semibold text-sm mt-0.5" [class.text-red-600]="detailStudent.remaining_quota_hours <= 0" [class.text-emerald-700]="detailStudent.remaining_quota_hours > 0">
-                  {{detailStudent.remaining_quota_hours}} jam
+                  {{detailStudent.remaining_quota_hours | formatHours}}
                 </p>
               </div>
             </div>
@@ -122,7 +122,7 @@ import { ApiService } from '../../../services/api.service';
                   </tr>
                 </tbody>
               </table>
-              <p class="text-xs text-slate-500 mt-2 text-right">Total: {{totalSessions}} sesi · {{totalHours}} jam terpakai</p>
+              <p class="text-xs text-slate-500 mt-2 text-right">Total: {{totalSessions}} sesi · {{totalHours | formatHours}} terpakai</p>
             </div>
             <div *ngIf="!sessionLoading && sessions.length === 0" class="text-slate-400 text-sm py-4">Belum ada riwayat sesi</div>
           </div>

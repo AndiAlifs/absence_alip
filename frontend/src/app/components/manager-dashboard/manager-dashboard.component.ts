@@ -77,7 +77,7 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
                   <tr *ngFor="let row of instructorLoad" class="border-b last:border-0">
                     <td class="py-1.5 font-medium">{{row.full_name || row.username}}</td>
                     <td class="py-1.5 text-right">{{row.active_students}}</td>
-                    <td class="py-1.5 text-right" [class.text-red-600]="row.remaining_quota_hours <= 0">{{row.remaining_quota_hours}} jam</td>
+                    <td class="py-1.5 text-right" [class.text-red-600]="row.remaining_quota_hours <= 0">{{row.remaining_quota_hours | formatHours}}</td>
                     <td class="py-1.5 text-right">{{row.sessions_this_month}}</td>
                   </tr>
                 </tbody>

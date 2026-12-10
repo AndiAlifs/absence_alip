@@ -351,7 +351,15 @@ export class AdminLearningPlansComponent implements OnInit {
     if (dur <= 0) return '';
     const durH = dur / 60;
     const maxSessions = Math.floor(student.remaining_quota_hours / durH);
-    let info = `Kuota tersisa: ${student.remaining_quota_hours} jam → maks ${maxSessions} sesi (${durH} jam/sesi)`;
+    const formatHrs = (h: number) => {
+      if (!h) return '0 jam';
+      const hrs = Math.floor(h);
+      const mins = Math.round((h - hrs) * 60);
+      if (hrs === 0) return `${mins} menit`;
+      if (mins === 0) return `${hrs} jam`;
+      return `${hrs} jam ${mins} menit`;
+    };
+    let info = `Kuota tersisa: ${formatHrs(student.remaining_quota_hours)} → maks ${maxSessions} sesi (${durH} jam/sesi)`;
     const planned = this.plannedSessionsCount;
     if (planned > 0) {
       info += ` | Direncanakan: ${planned} sesi (${planned * durH} jam)`;

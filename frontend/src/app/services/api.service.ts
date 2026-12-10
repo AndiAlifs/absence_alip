@@ -287,7 +287,7 @@ export class ApiService {
     return this.http.post(`${this.apiUrl}/instructor/session/start`, data, this.getHeaders());
   }
 
-  endStudentSession(data: { session_id?: number; student_id?: number; notes?: string }): Observable<any> {
+  endStudentSession(data: { session_id?: number; student_id?: number; notes?: string; custom_check_in_time?: string; custom_check_out_time?: string }): Observable<any> {
     return this.http.post(`${this.apiUrl}/instructor/session/end`, data, this.getHeaders());
   }
 

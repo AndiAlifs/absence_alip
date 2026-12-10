@@ -6,6 +6,7 @@ import { InstructorRoutingModule } from './instructor-routing.module';
 import { InstructorDashboardComponent } from './components/instructor-dashboard/instructor-dashboard.component';
 import { StudentManagementComponent } from './components/student-management/student-management.component';
 import { LearningPlanComponent } from './components/learning-plan/learning-plan.component';
+import { FormatHoursPipe } from '../pipes/format-hours.pipe';
 
 @NgModule({
   declarations: [
@@ -13,6 +14,6 @@ import { LearningPlanComponent } from './components/learning-plan/learning-plan.
     StudentManagementComponent,
     LearningPlanComponent
   ],
-  imports: [CommonModule, FormsModule, InstructorRoutingModule]
+  imports: [CommonModule, FormsModule, InstructorRoutingModule, FormatHoursPipe]
 })
 export class InstructorModule {}

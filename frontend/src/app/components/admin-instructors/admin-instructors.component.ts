@@ -2,11 +2,12 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { ApiService } from '../../services/api.service';
+import { FormatHoursPipe } from '../../pipes/format-hours.pipe';
 
 @Component({
   selector: 'app-admin-instructors',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FormatHoursPipe],
   template: `
     <div class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-8 px-4">
       <div class="max-w-6xl mx-auto">
@@ -42,7 +43,7 @@ import { ApiService } from '../../services/api.service';
           </div>
           <div class="bg-white rounded-xl shadow p-4">
             <p class="text-xs text-gray-500 mb-1">Total Jam Terdaftar</p>
-            <p class="text-2xl font-bold text-purple-700">{{totalQuota}} jam</p>
+            <p class="text-2xl font-bold text-purple-700">{{totalQuota | formatHours}}</p>
           </div>
           <div class="bg-white rounded-xl shadow p-4">
             <p class="text-xs text-gray-500 mb-1">Sesi Bulan Ini</p>
@@ -70,8 +71,8 @@ import { ApiService } from '../../services/api.service';
                   <div class="text-xs text-gray-400">@{{row.username}}</div>
                 </td>
                 <td class="px-4 py-3 text-right font-semibold">{{row.active_students}}</td>
-                <td class="px-4 py-3 text-right">{{row.total_quota_hours}} jam</td>
-                <td class="px-4 py-3 text-right" [class.text-red-600]="row.remaining_quota_hours <= 0">{{row.remaining_quota_hours}} jam</td>
+                <td class="px-4 py-3 text-right">{{row.total_quota_hours | formatHours}}</td>
+                <td class="px-4 py-3 text-right" [class.text-red-600]="row.remaining_quota_hours <= 0">{{row.remaining_quota_hours | formatHours}}</td>
                 <td class="px-4 py-3 text-right">
                   <div class="flex items-center justify-end gap-2">
                     <div class="w-20 bg-gray-200 rounded-full h-2">

@@ -85,7 +85,7 @@
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap">
                   <div *ngIf="record.work_hours !== null && record.work_hours !== undefined" class="text-sm font-semibold text-blue-600">
-                    {{ record.work_hours.toFixed(2) }} jam
+                    {{ record.work_hours | formatHours }}
                   </div>
                   <div *ngIf="record.work_hours === null || record.work_hours === undefined" class="text-sm text-gray-400 italic">
                     -
@@ -149,7 +149,7 @@
             <div class="space-y-2 text-sm">
               <div class="flex justify-between" *ngIf="record.work_hours !== null && record.work_hours !== undefined">
                 <span class="text-gray-600">Jam Kerja:</span>
-                <span class="font-semibold text-blue-600">{{ record.work_hours.toFixed(2) }} jam</span>
+                <span class="font-semibold text-blue-600">{{ record.work_hours | formatHours }}</span>
               </div>
               <div class="flex justify-between">
                 <span class="text-gray-600">Kantor:</span>

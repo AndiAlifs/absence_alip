@@ -51,9 +51,33 @@ import { ApiService } from '../../../services/api.service';
                 <p class="text-sm text-slate-600">Mulai: {{ activeSession.check_in_time | date:'HH:mm:ss' }}</p>
                 <p class="text-sm text-emerald-700 font-semibold">Durasi berjalan: {{ activeDurationDisplay }}</p>
               </div>
-              <div class="flex gap-2">
-                <input [(ngModel)]="sessionNotes" placeholder="Catatan sesi (opsional)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-48" />
-                <button (click)="finishSession()" [disabled]="isFinishingSession" class="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-slate-400 transition-all">{{ isFinishingSession ? 'Menyelesaikan...' : 'Sesi Selesai' }}</button>
+              <button (click)="openFinishModal()" [disabled]="isFinishingSession" class="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-slate-400 transition-all">Sesi Selesai</button>
+            </div>
+          </div>
+
+          <!-- Finish Session Modal -->
+          <div *ngIf="showFinishModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md mx-4">
+              <h3 class="text-lg font-semibold text-slate-900 mb-4">Selesaikan Sesi</h3>
+              <div class="space-y-4">
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">Waktu Mulai</label>
+                  <input type="datetime-local" [(ngModel)]="customStartTime" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">Waktu Selesai</label>
+                  <input type="datetime-local" [(ngModel)]="customEndTime" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">Catatan (opsional)</label>
+                  <input [(ngModel)]="sessionNotes" placeholder="Catatan sesi" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <div class="flex gap-3 mt-6">
+                <button (click)="showFinishModal = false" class="flex-1 px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition-all">Batalkan</button>
+                <button (click)="finishSession()" [disabled]="isFinishingSession" class="flex-1 px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-slate-400 transition-all">
+                  {{ isFinishingSession ? 'Menyelesaikan...' : 'Konfirmasi' }}
+                </button>
               </div>
             </div>
           </div>
@@ -63,7 +87,7 @@ import { ApiService } from '../../../services/api.service';
             <div class="flex gap-3 flex-wrap">
               <select [(ngModel)]="selectedStudentId" class="flex-1 border border-slate-300 rounded-lg px-3 py-2">
                 <option [ngValue]="null">-- Pilih Murid --</option>
-                <option *ngFor="let s of activeStudents" [ngValue]="s.id">{{ s.name }} (Sisa {{ s.remaining_quota_hours }} jam)</option>
+                <option *ngFor="let s of activeStudents" [ngValue]="s.id">{{ s.name }} (Sisa {{ s.remaining_quota_hours | formatHours }})</option>
               </select>
               <button (click)="startSession()" [disabled]="isStartingSession || !selectedStudentId" class="px-4 py-2 rounded-lg bg-amber-600 text-white disabled:bg-slate-400 transition-all">
                 {{ isStartingSession ? 'Memproses...' : 'Mulai Sesi' }}
@@ -158,6 +182,9 @@ export class InstructorDashboardComponent implements OnInit, OnDestroy {
 
   isStartingSession = false;
   isFinishingSession = false;
+  showFinishModal = false;
+  customStartTime = '';
+  customEndTime = '';
   message = '';
   error = '';
 
@@ -252,16 +279,36 @@ export class InstructorDashboardComponent implements OnInit, OnDestroy {
     });
   }
 
+  openFinishModal(): void {
+    const checkIn = new Date(this.activeSession.check_in_time);
+    this.customStartTime = this.toDatetimeLocal(checkIn);
+    this.customEndTime = this.toDatetimeLocal(new Date());
+    this.sessionNotes = '';
+    this.showFinishModal = true;
+  }
+
   finishSession(): void {
     if (!this.activeSession?.id || this.isFinishingSession) return;
 
     this.isFinishingSession = true;
+    this.showFinishModal = false;
     this.error = '';
     this.message = '';
-    this.apiService.endStudentSession({
+
+    const originalStart = new Date(this.activeSession.check_in_time);
+    const customStart = new Date(this.customStartTime);
+    const customEnd = new Date(this.customEndTime);
+
+    const data: any = {
       session_id: this.activeSession.id,
-      notes: this.sessionNotes
-    }).subscribe({
+      notes: this.sessionNotes,
+      custom_check_out_time: customEnd.toISOString()
+    };
+    if (customStart.getTime() !== originalStart.getTime()) {
+      data.custom_check_in_time = customStart.toISOString();
+    }
+
+    this.apiService.endStudentSession(data).subscribe({
       next: (res) => {
         this.message = res.message || 'Sesi selesai';
         this.sessionNotes = '';
@@ -274,6 +321,11 @@ export class InstructorDashboardComponent implements OnInit, OnDestroy {
         this.isFinishingSession = false;
       }
     });
+  }
+
+  private toDatetimeLocal(d: Date): string {
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   goToStudents(): void {

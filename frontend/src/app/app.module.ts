@@ -22,6 +22,7 @@ import { AuthGuard } from './auth.guard';
 import { AdminStudentsComponent } from './components/admin-students/admin-students.component';
 import { AdminLearningPlansComponent } from './components/admin-learning-plans/admin-learning-plans.component';
 import { AdminInstructorsComponent } from './components/admin-instructors/admin-instructors.component';
+import { FormatHoursPipe } from './pipes/format-hours.pipe';
 
 const routes: Routes = [
   { path: '', component: LandingPageComponent },
@@ -73,7 +74,8 @@ const routes: Routes = [
     OfficeManagementComponent,
     AdminStudentsComponent,
     AdminLearningPlansComponent,
-    AdminInstructorsComponent
+    AdminInstructorsComponent,
+    FormatHoursPipe
   ],
   providers: [AuthGuard],
   bootstrap: [AppComponent]

@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../services/api.service';
+import { FormatHoursPipe } from '../../pipes/format-hours.pipe';
 
 @Component({
   selector: 'app-admin-students',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, FormatHoursPipe],
   template: `
     <div class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 py-8 px-4">
       <div class="max-w-7xl mx-auto">
@@ -63,9 +64,9 @@ import { ApiService } from '../../services/api.service';
                 <td class="px-4 py-3 font-medium">{{s.name}}</td>
                 <td class="px-4 py-3 text-gray-600">{{s.whatsapp}}</td>
                 <td class="px-4 py-3 text-gray-600">{{s.instructor?.full_name || s.instructor?.username || '-'}}</td>
-                <td class="px-4 py-3 text-right">{{s.total_quota_hours}} jam</td>
+                <td class="px-4 py-3 text-right">{{s.total_quota_hours | formatHours}}</td>
                 <td class="px-4 py-3 text-right" [class.text-red-600]="s.remaining_quota_hours <= 0" [class.font-semibold]="s.remaining_quota_hours <= 0">
-                  {{s.remaining_quota_hours}} jam
+                  {{s.remaining_quota_hours | formatHours}}
                 </td>
                 <td class="px-4 py-3 text-center">
                   <span [class]="s.is_active ? 'bg-green-100 text-green-700 px-2 py-1 rounded-full text-xs font-medium' : 'bg-gray-100 text-gray-500 px-2 py-1 rounded-full text-xs font-medium'">
