@@ -7,6 +7,11 @@ node_modules/
 # Backend
 backend/attendance-backend
 backend/attendance-backend.exe
+backend/attendance-server
+
+# Kubernetes secrets (never commit live credentials)
+k8s/02-secret.yaml
+k8s/*.secret.yaml
 
 # Environment files
 .env

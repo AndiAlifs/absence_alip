@@ -1,7 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
 
 	"field-attendance-system/auth"
 	"field-attendance-system/database"
@@ -14,6 +22,28 @@ import (
 	"github.com/joho/godotenv"
 )
 
+func shouldRun(envKey string, defaultVal bool) bool {
+	val := strings.TrimSpace(strings.ToLower(os.Getenv(envKey)))
+	if val == "" {
+		return defaultVal
+	}
+	return val == "true" || val == "1" || val == "yes"
+}
+
+func getCORSOrigins() []string {
+	raw := strings.TrimSpace(os.Getenv("CORS_ORIGINS"))
+	if raw == "" {
+		return []string{"http://localhost:4200", "http://43.163.107.154"}
+	}
+	var origins []string
+	for _, part := range strings.Split(raw, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			origins = append(origins, trimmed)
+		}
+	}
+	return origins
+}
+
 func main() {
 	// Load .env file in development
 	if err := godotenv.Load(); err != nil {
@@ -22,27 +52,52 @@ func main() {
 
 	database.Connect()
 
-	// Auto-migrate models
-	database.DB.AutoMigrate(
-		&models.User{},
-		&models.Attendance{},
-		&models.LeaveRequest{},
-		&models.OfficeLocation{},
-		&models.ManagerOffice{},
-		&models.SystemSettings{},
-		&models.Student{},
-		&models.StudentSession{},
-		&models.LearningPlan{},
-	)
+	// Auto-migrate models (enabled by default; set ENABLE_MIGRATE=false to disable)
+	if shouldRun("ENABLE_MIGRATE", true) {
+		if err := database.DB.AutoMigrate(
+			&models.User{},
+			&models.Attendance{},
+			&models.LeaveRequest{},
+			&models.OfficeLocation{},
+			&models.ManagerOffice{},
+			&models.SystemSettings{},
+			&models.Student{},
+			&models.StudentSession{},
+			&models.LearningPlan{},
+		); err != nil {
+			log.Fatalf("Failed to migrate database: %v", err)
+		}
+	}
 
-	// Seed database with initial data
-	seed.RunAll()
+	// Seed database with initial data (enabled by default only outside GIN_MODE=release, or when ENABLE_SEED=true)
+	defaultSeed := strings.ToLower(os.Getenv("GIN_MODE")) != gin.ReleaseMode
+	if shouldRun("ENABLE_SEED", defaultSeed) {
+		seed.RunAll()
+	}
 
 	r := gin.Default()
 
+	// Health & readiness probes for Kubernetes
+	r.GET("/healthz", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+	r.GET("/api/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+	r.GET("/readyz", func(c *gin.Context) {
+		if err := database.Ping(); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"status": "not_ready",
+				"error":  "database unreachable",
+			})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ready"})
+	})
+
 	// CORS config to allow frontend to communicate
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"http://localhost:4200", "http://43.163.107.154"},
+		AllowOrigins:     getCORSOrigins(),
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization"},
 		ExposeHeaders:    []string{"Content-Length"},
@@ -142,6 +197,38 @@ func main() {
 		}
 	}
 
-	log.Println("Server starting on port 8080...")
-	r.Run(":8080")
+	port := strings.TrimSpace(os.Getenv("PORT"))
+	if port == "" {
+		port = "8080"
+	}
+
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Printf("Server starting on port %s...", port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("Server failed: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("Shutting down server gracefully...")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Server forced to shutdown: %v", err)
+	}
+	if err := database.Close(); err != nil {
+		log.Printf("Error closing database: %v", err)
+	}
+	log.Println("Server exited")
 }

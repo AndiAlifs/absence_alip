@@ -1,0 +1,38 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: attendance-ingress
+  namespace: attendance
+  labels:
+    app.kubernetes.io/part-of: nyampe-attendance
+  annotations:
+    # Automatic HTTPS via cert-manager (browser Geolocation requires HTTPS in production)
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    # Optional NGINX Ingress annotations (ignored by Traefik):
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  # K3s ships with Traefik by default; change to "nginx" if using ingress-nginx on kubeadm
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - attendance.example.com
+      secretName: attendance-tls
+  rules:
+    - host: attendance.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80

@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+attendance-server
+attendance-backend
+attendance-backend.exe
+*.log
+.git
+.vscode

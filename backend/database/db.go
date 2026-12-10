@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
-
-	"field-attendance-system/models"
+	"time"
 
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
@@ -47,17 +46,58 @@ func Connect() {
 		dsn = customDSN
 	}
 
+	const maxAttempts = 15
+	const retryDelay = 2 * time.Second
+
 	var err error
-	DB, err = gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		DB, err = gorm.Open(mysql.Open(dsn), &gorm.Config{})
+		if err == nil {
+			if pingErr := Ping(); pingErr == nil {
+				break
+			} else {
+				err = pingErr
+			}
+		}
+		log.Printf("Database connection attempt %d/%d failed: %v", attempt, maxAttempts, err)
+		if attempt < maxAttempts {
+			time.Sleep(retryDelay)
+		}
+	}
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		log.Fatalf("Failed to connect to database after %d attempts: %v", maxAttempts, err)
+	}
+
+	if sqlDB, err := DB.DB(); err == nil {
+		sqlDB.SetMaxOpenConns(25)
+		sqlDB.SetMaxIdleConns(10)
+		sqlDB.SetConnMaxLifetime(5 * time.Minute)
+		sqlDB.SetConnMaxIdleTime(2 * time.Minute)
 	}
 
 	log.Println("Database connection established")
+}
 
-	// Auto Migrate
-	err = DB.AutoMigrate(&models.User{}, &models.Attendance{}, &models.LeaveRequest{})
-	if err != nil {
-		log.Printf("Failed to migrate database: %v", err)
+// Ping verifies that the underlying SQL database connection is alive.
+func Ping() error {
+	if DB == nil {
+		return fmt.Errorf("database not initialized")
 	}
+	sqlDB, err := DB.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.Ping()
+}
+
+// Close cleanly closes the underlying SQL database pool.
+func Close() error {
+	if DB == nil {
+		return nil
+	}
+	sqlDB, err := DB.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.Close()
 }
