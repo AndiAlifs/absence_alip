@@ -116,6 +116,11 @@ Located in `handlers/attendance.go` `ClockIn()`:
 
 ## Kubernetes & Docker Deployment Notes
 - **Local Docker testing**: run `docker compose up -d` (`http://localhost:8090` via local Nginx gateway, `8091` direct backend) — avoids port `8080` conflicts and groups containers under `nyampe-attendance`
-- **K3s manifests**: split into `k8s/staging/` (`attendance-staging` → `staging-attendance.43.156.154.65.nip.io`) and `k8s/prod/` (`attendance-prod` → `https://absenhandayani.aleep.my.id` with cert-manager TLS); Docker Hub images under `andyalyf/nyampe-backend` and `andyalyf/nyampe-frontend`
-- **Database image (`mariadb:11.4`)**: runs non-root (`999:999` + `fsGroup: 999`) to bypass `gosu` hangs, exposes Service `mysql:3306`, and uses `healthcheck.sh --connect --innodb_initialized`
-- **Ubuntu 26.04 (Linux 7.0) + K3s AppArmor gotcha**: stacked profile `cri-containerd.apparmor.d//&unconfined` silently blocks intra-container signals during DB bootstrap (`Signal handler thread did not exit in a timely manner`). Requires `kernel.apparmor_restrict_unprivileged_unconfined = 0` on the K3s host (or pod `appArmorProfile: Unconfined`). See [k8s/LESSONS_LEARNED.md](k8s/LESSONS_LEARNED.md) for full details and troubleshooting runbook.
+- **K3s deployment (`VM-0-6-ubuntu`, `43.156.154.65`)**:
+  - **Prod (`k8s/prod/`, `attendance-prod`)**: `https://absenhandayani.aleep.my.id` (cert-manager Let's Encrypt TLS), `replicas: 1` each, `andyalyf/nyampe-*:v1.0.0`, `ENABLE_SEED=false`, live data migrated from old MySQL 8.0 VPS
+  - **Staging (`k8s/staging/`, `attendance-staging`)**: `http://staging-attendance.43.156.154.65.nip.io`, `replicas: 1` each (`andyalyf/nyampe-*:latest`); pause anytime with `kubectl -n attendance-staging scale deployment/backend deployment/frontend statefulset/mysql --replicas=0`
+- **Database image (`mariadb:11.4`)**: runs non-root (`999:999` + `fsGroup: 999`) to bypass `gosu` hangs, exposes internal ClusterIP Service `mysql:3306`, uses `healthcheck.sh --connect --innodb_initialized` (~`90 MiB` RAM)
+- **Migration & OS gotchas**:
+  - **Ubuntu 26.04 (Linux 7.0) + K3s AppArmor**: stacked profile `cri-containerd.apparmor.d//&unconfined` blocks intra-container signals (`Signal handler thread did not exit in a timely manner`); requires `kernel.apparmor_restrict_unprivileged_unconfined = 0` on the K3s host (or pod `appArmorProfile: Unconfined`)
+  - **MySQL 8.0 → MariaDB 11.4 dumps**: always replace `utf8mb4_0900_ai_ci` with `utf8mb4_unicode_ci` before importing; use SQL dump + CLI `mariadb` import rather than DBeaver JDBC Data Transfer
+  - Full runbook & deployment recap in [k8s/LESSONS_LEARNED.md](k8s/LESSONS_LEARNED.md) and [k8s/README.md](k8s/README.md)

@@ -83,3 +83,59 @@ Ubuntu 26.04 enables `kernel.apparmor_restrict_unprivileged_unconfined=1` by def
 ## 6. Editor Buffer Caveat During Agent Edits
 
 - Keep files closed (or reload from disk) when letting an agent edit manifests/code; an open IDE tab with an older buffer can silently overwrite recent disk edits on save/focus (happened once each to `backend/main.go` and `k8s/staging/03-mysql.yaml`).
+
+---
+
+## 7. HTTPS & Cloud Firewall (`cert-manager` + Tencent Cloud Lighthouse)
+
+- **Symptom**: `https://absenhandayani.aleep.my.id` failed with `ERR_TIMED_OUT` even though `kubectl -n attendance-prod get certificate` showed `attendance-prod-tls` `READY: True` and Ubuntu `ufw` was `inactive`.
+- **Root Cause**: Let's Encrypt HTTP-01 validation only requires TCP port `80`, so the certificate issued cleanly while **TCP port `443`** was still closed in the Tencent Cloud Lighthouse Firewall.
+- **Fix**: Open **TCP `443` (HTTPS)** in Lighthouse Console → Firewall alongside `80`.
+- **Adding future subdomains (`*.aleep.my.id`)**: `cert-manager` and `ClusterIssuer/letsencrypt-prod` are already installed cluster-wide. Any new app only needs a Hostinger DNS `A` record pointing to `43.156.154.65`, its own namespace, and an `Ingress` with `cert-manager.io/cluster-issuer: "letsencrypt-prod"`.
+
+---
+
+## 8. MySQL 8.0 → MariaDB 11.4 Database Migration Lessons
+
+Migrated live production data from the old VPS (`43.163.107.154`, MySQL `8.0.45`) to K3s `attendance-prod` (`mariadb:11.4`).
+
+### Key Gotchas
+1. **Incompatible MySQL 8.0 Collation**: All old tables used `utf8mb4_0900_ai_ci`, which MariaDB 11.4 rejects (`Unknown collation`). Always sanitize the SQL dump before import:
+   ```bash
+   sed -e 's/utf8mb4_0900_ai_ci/utf8mb4_unicode_ci/g' \
+       -e 's/utf8mb4_0900_as_cs/utf8mb4_bin/g' \
+       old_raw.sql > old_clean.sql
+   ```
+2. **Prefer `Dump database` + CLI `mariadb` import over DBeaver JDBC Data Transfer**:
+   - DBeaver's cross-engine JDBC Data Transfer (`MySQL 8 → MariaDB 11`) silently rolled back 8 of 9 tables on `Duplicate entry '1'` when `Truncate before load` was off, queued slow connections when `Open new connection(s)` was on, and hit `Connection reset` on idle sockets.
+   - Using DBeaver **Tools → Dump database** (`--single-transaction --no-tablespaces --set-gtid-purged=OFF`) → `scp` → `sed` → `kubectl exec -i statefulset/mysql -- mariadb ... < old_clean.sql` migrated all 9 tables in ~2 seconds with zero errors.
+3. **`SET GLOBAL` vs `SET SESSION foreign_key_checks`**: Setting `GLOBAL` only applies to *new* connections, not an already-open SQL tab. Always set `SET SESSION foreign_key_checks = 0;` in the active session if truncating FK-referenced tables manually.
+4. **Always dry-run on `attendance-staging` first** (with `ENABLE_SEED=false` and `backend` scaled to `0` during import), verify exact row/ID/checksum/timestamp parity across all 9 tables, then repeat on `attendance-prod`.
+5. **Cleanup**: Delete temporary `/tmp/*.sql` dumps, delete temporary `mysql-nodeport` Services, and close any temporary DB ports (`30306`/`30307`) in Lighthouse Firewall right after migration.
+
+### Verified Migration Parity (Dec 11, 2026)
+- `users`: 20 (`id 1..25`), `office_locations`: 8 (`2450.00`), `manager_offices`: 8 (`54.00`), `attendances`: 1,843 (`id 1..1896`, `checksum 100495.44`, latest `2026-12-11 16:45:17.307`), `leave_requests`: 1 (`id 3`), `students`: 4 (`66.47`), `student_sessions`: 9 (`1.53`), `learning_plans`: 25 (`609.00`), `system_settings`: 2 — **100% exact match**.
+
+---
+
+## 9. VPS Capacity Baseline & Operations (`VM-0-6-ubuntu`)
+
+- **Specs**: `4 vCPU` / `7.5 GiB RAM` (+ `2 GiB` swap) / `177 GiB` disk (`~158 GiB` free).
+- **NYAMPE Live Footprint**: MariaDB `~90 MiB` + Go backend `~6 MiB` + Nginx frontend `~4 MiB` ≈ **`~100–110 MiB` RAM per environment** (`replicas: 1`).
+- **Node Budget (after `prod` scaled to `1/1`, with Prometheus/Grafana + cert-manager running)**:
+  - Actual usage: `~3–6%` CPU, `~3.85 GiB` (`50%`) RAM.
+  - Kubernetes Requests: `725m` (`18%`) CPU, `1,204 MiB` (`15%`) RAM — comfortable headroom for 8–12 more lightweight apps.
+- **Pause staging anytime** (frees 100% of staging CPU/RAM requests while keeping its `5Gi` PVC):
+  ```bash
+  kubectl -n attendance-staging scale deployment/backend deployment/frontend statefulset/mysql --replicas=0
+  ```
+
+---
+
+## 10. Current Live Deployment Summary
+
+| Environment | Namespace | URL | Replicas | Images | DB |
+|---|---|---|---|---|---|
+| **Production** | `attendance-prod` | `https://absenhandayani.aleep.my.id` (Let's Encrypt TLS) | `1` each | `andyalyf/nyampe-*:v1.0.0` | `mariadb:11.4` (`10Gi` PVC, migrated prod data) |
+| **Staging** | `attendance-staging` | `http://staging-attendance.43.156.154.65.nip.io` | `1` each *(pauseable to `0`)* | `andyalyf/nyampe-*:latest` | `mariadb:11.4` (`5Gi` PVC) |
+| **Local Dev** | Docker Compose | `http://localhost:8090` (gateway), `:8091` (backend) | `1` each | local build | `mysql:8.0` volume |
