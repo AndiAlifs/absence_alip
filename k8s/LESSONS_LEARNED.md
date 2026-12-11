@@ -74,7 +74,7 @@ Ubuntu 26.04 enables `kernel.apparmor_restrict_unprivileged_unconfined=1` by def
 
 ## 5. Staging & Prod Coexistence on One K3s VPS IP
 
-- **Ingress routing without conflicts**: When deploying both `attendance-staging` and `attendance-prod` on a single VPS IP without a purchased domain yet, assign distinct `nip.io` hosts (`staging-attendance.43.156.154.65.nip.io` and `prod-attendance.43.156.154.65.nip.io`). Both route `/api` → `backend:8080` and `/` → `frontend:80` on the same origin without CORS issues.
+- **Ingress routing without conflicts**: Staging uses `staging-attendance.43.156.154.65.nip.io` and prod uses `https://absenhandayani.aleep.my.id` (with `cert-manager` Let's Encrypt TLS). Both route `/api` → `backend:8080` and `/` → `frontend:80` on the same origin without CORS issues.
 - **HTTPS required for Geolocation**: Mobile and desktop browsers block HTML5 Geolocation on plain `http://<IP>` (except `localhost`). Enable `cert-manager` + TLS (using a real domain or `<name>.<IP>.nip.io`) before testing GPS clock-in/clock-out in production.
 - **Local Docker testing**: Because Angular production uses relative `/api`, standalone `docker run` containers won't proxy `/api` from frontend to backend and won't group in Docker Desktop. Use `docker compose up -d` ([docker-compose.yml](../docker-compose.yml) + [deployment/local-gateway.conf](../deployment/local-gateway.conf)) on non-conflicting host ports (`8090` gateway / `8091` backend).
 

@@ -18,5 +18,5 @@ data:
   # Keep false in production so restarts never re-seed demo accounts or sample attendance.
   # See k8s/README.md for safe one-time initial seeding.
   ENABLE_SEED: "false"
-  # Same-origin Ingress does not trigger CORS; add your real HTTPS domain here once configured.
-  CORS_ORIGINS: "http://prod-attendance.43.156.154.65.nip.io,https://prod-attendance.43.156.154.65.nip.io"
+  # Same-origin Ingress does not trigger CORS; matches production HTTPS domain.
+  CORS_ORIGINS: "https://absenhandayani.aleep.my.id"
