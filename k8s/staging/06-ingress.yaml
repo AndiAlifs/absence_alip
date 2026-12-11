@@ -2,26 +2,27 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: attendance-ingress
-  namespace: attendance
+  namespace: attendance-staging
   labels:
     app.kubernetes.io/part-of: nyampe-attendance
+    environment: staging
   annotations:
-    # Uncomment when you attach a domain + cert-manager for HTTPS (required for browser Geolocation):
+    # Uncomment once cert-manager + ClusterIssuer are installed for HTTPS (enables browser Geolocation):
     # cert-manager.io/cluster-issuer: "letsencrypt-prod"
-    # Optional NGINX Ingress annotations (ignored by Traefik):
     nginx.ingress.kubernetes.io/proxy-body-size: "10m"
-    # nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
   # K3s ships with Traefik by default; change to "nginx" if using ingress-nginx on kubeadm
   ingressClassName: traefik
-  # Uncomment when ready for HTTPS with a domain (e.g., attendance.yourdomain.com or <VPS-IP>.nip.io):
+  # Uncomment for HTTPS on staging.43.156.154.65.nip.io (or your custom staging domain):
   # tls:
   #   - hosts:
-  #       - attendance.example.com
-  #     secretName: attendance-tls
+  #       - staging.43.156.154.65.nip.io
+  #     secretName: attendance-staging-tls
   rules:
-    # Omit host so http://<VPS-IP> works immediately; add "host: attendance.yourdomain.com" when using a domain.
-    - http:
+    # nip.io resolves staging.43.156.154.65.nip.io -> 43.156.154.65 automatically with zero DNS setup,
+    # keeping staging completely separate from prod on the same VPS IP.
+    - host: staging.43.156.154.65.nip.io
+      http:
         paths:
           - path: /api
             pathType: Prefix

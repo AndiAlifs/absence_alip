@@ -2,28 +2,31 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: mysql-config
-  namespace: attendance
+  namespace: attendance-staging
   labels:
     app.kubernetes.io/name: mysql
     app.kubernetes.io/part-of: nyampe-attendance
+    environment: staging
 data:
   custom.cnf: |
     [mysqld]
     character-set-server=utf8mb4
     collation-server=utf8mb4_unicode_ci
     default-time-zone=+08:00
-    max_connections=150
-    innodb_buffer_pool_size=256M
+    max_connections=100
+    innodb_buffer_pool_size=128M
+    performance_schema=OFF
     skip-name-resolve
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: mysql-headless
-  namespace: attendance
+  namespace: attendance-staging
   labels:
     app.kubernetes.io/name: mysql
     app.kubernetes.io/part-of: nyampe-attendance
+    environment: staging
 spec:
   clusterIP: None
   selector:
@@ -37,10 +40,11 @@ apiVersion: v1
 kind: Service
 metadata:
   name: mysql
-  namespace: attendance
+  namespace: attendance-staging
   labels:
     app.kubernetes.io/name: mysql
     app.kubernetes.io/part-of: nyampe-attendance
+    environment: staging
 spec:
   type: ClusterIP
   selector:
@@ -54,10 +58,11 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: mysql
-  namespace: attendance
+  namespace: attendance-staging
   labels:
     app.kubernetes.io/name: mysql
     app.kubernetes.io/part-of: nyampe-attendance
+    environment: staging
 spec:
   serviceName: mysql-headless
   replicas: 1
@@ -69,12 +74,18 @@ spec:
       labels:
         app.kubernetes.io/name: mysql
         app.kubernetes.io/part-of: nyampe-attendance
+        environment: staging
     spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: mysql
           image: mysql:8.0
           imagePullPolicy: IfNotPresent
+          # Cap NOFILE to avoid gosu/mysqld spinning on containerd's 1073741816 default limit
+          command:
+            - sh
+            - -c
+            - ulimit -n 65536 && exec docker-entrypoint.sh mysqld
           ports:
             - name: mysql
               containerPort: 3306
@@ -119,6 +130,7 @@ spec:
                 - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -u root --silent
             initialDelaySeconds: 15
             periodSeconds: 5
+            timeoutSeconds: 5
             failureThreshold: 30
           readinessProbe:
             exec:
@@ -140,11 +152,11 @@ spec:
             failureThreshold: 3
           resources:
             requests:
-              cpu: 250m
-              memory: 512Mi
+              cpu: 150m
+              memory: 256Mi
             limits:
               cpu: 1000m
-              memory: 1Gi
+              memory: 768Mi
       volumes:
         - name: mysql-config
           configMap:
@@ -155,9 +167,6 @@ spec:
       spec:
         accessModes:
           - ReadWriteOnce
-        # Uses cluster default StorageClass (e.g., local-path on K3s).
-        # Uncomment to specify one explicitly:
-        # storageClassName: local-path
         resources:
           requests:
-            storage: 10Gi
+            storage: 5Gi

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: attendance-staging
+  labels:
+    app.kubernetes.io/part-of: nyampe-attendance
+    environment: staging

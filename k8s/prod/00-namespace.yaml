@@ -1,6 +1,7 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: attendance
+  name: attendance-prod
   labels:
     app.kubernetes.io/part-of: nyampe-attendance
+    environment: prod

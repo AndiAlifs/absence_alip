@@ -1,4 +1,4 @@
-# Apply this only if cert-manager is installed in your cluster.
+# Apply once per cluster (cluster-scoped) if cert-manager is installed.
 # Replace email@example.com with your real email address for Let's Encrypt alerts.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -13,5 +13,5 @@ spec:
     solvers:
       - http01:
           ingress:
-            # Change to "nginx" if using ingress-nginx on kubeadm
+            # K3s default is traefik; change to "nginx" if using ingress-nginx on kubeadm
             ingressClassName: traefik

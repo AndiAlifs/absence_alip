@@ -2,13 +2,14 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: frontend
-  namespace: attendance
+  namespace: attendance-staging
   labels:
     app.kubernetes.io/name: frontend
     app.kubernetes.io/part-of: nyampe-attendance
+    environment: staging
 spec:
-  replicas: 2
-  revisionHistoryLimit: 5
+  replicas: 1
+  revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -22,14 +23,12 @@ spec:
       labels:
         app.kubernetes.io/name: frontend
         app.kubernetes.io/part-of: nyampe-attendance
+        environment: staging
     spec:
-      # Uncomment if pulling from a private container registry:
-      # imagePullSecrets:
-      #   - name: regcred
       containers:
         - name: frontend
-          image: andyalyf/nyampe-frontend:v1.0.0
-          imagePullPolicy: IfNotPresent
+          image: andyalyf/nyampe-frontend:latest
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
@@ -57,20 +56,21 @@ spec:
                 - ALL
           resources:
             requests:
-              cpu: 50m
-              memory: 64Mi
+              cpu: 25m
+              memory: 32Mi
             limits:
-              cpu: 200m
+              cpu: 150m
               memory: 128Mi
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: frontend
-  namespace: attendance
+  namespace: attendance-staging
   labels:
     app.kubernetes.io/name: frontend
     app.kubernetes.io/part-of: nyampe-attendance
+    environment: staging
 spec:
   type: ClusterIP
   selector:

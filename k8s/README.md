@@ -1,152 +1,156 @@
-# Kubernetes Deployment Guide (K3s / kubeadm on VPS)
+# Kubernetes Deployment Guide (K3s — Staging & Production)
 
-Plain Kubernetes manifests for deploying **NYAMPE (`absence_alip`)** — Angular 16 frontend, Go/Gin backend, and in-cluster MySQL 8.0 StatefulSet — to a self-hosted **K3s** or **kubeadm** cluster.
+Plain Kubernetes YAML manifests for deploying **NYAMPE (`absence_alip`)** into two isolated namespaces on your K3s VPS (`43.156.154.65`):
 
-## Architecture
-
-- **Namespace**: `attendance`
-- **Ingress (`06-ingress.yaml`)**: Single HTTPS domain routing `/api` → `backend:8080` and `/` → `frontend:80` (same-origin, required for browser Geolocation over HTTPS).
-- **Frontend (`05-frontend.yaml`)**: 2 replicas of unprivileged Nginx serving the Angular production bundle (`GET /healthz`).
-- **Backend (`04-backend.yaml`)**: 2 replicas of the Go/Gin API (`GET /healthz`, `GET /readyz`, initContainer waiting for MySQL, graceful shutdown).
-- **Database (`03-mysql.yaml`)**: MySQL `8.0` `StatefulSet` (1 replica) with a `10Gi` `PersistentVolumeClaim` (`utf8mb4_unicode_ci`).
+| Environment | Directory | Namespace | Images | Replicas | MySQL PVC | `ENABLE_SEED` | URL |
+|---|---|---|---|---|---|---|---|
+| **Staging** | `k8s/staging/` | `attendance-staging` | `andyalyf/nyampe-*:latest` | 1 / 1 | `5Gi` | `true` | `http://staging.43.156.154.65.nip.io` |
+| **Prod** | `k8s/prod/` | `attendance-prod` | `andyalyf/nyampe-*:v1.0.0` | 2 / 2 | `10Gi` | `false` | `http://43.156.154.65` |
 
 ---
 
-## 1. Build & Distribute Container Images
+## 1. Copy Manifests to Your K3s VPS
 
-Build both images from the repository root:
-
-```bash
-docker build -t nyampe-backend:v1.0.0 ./backend
-docker build -t nyampe-frontend:v1.0.0 ./frontend
-```
-
-### Option A — Push to a Container Registry (Recommended)
+From Git Bash on your Windows PC (or `git pull` on the VPS):
 
 ```bash
-# Example with GitHub Container Registry (GHCR) or Docker Hub
-docker tag nyampe-backend:v1.0.0 ghcr.io/<your-user>/nyampe-backend:v1.0.0
-docker tag nyampe-frontend:v1.0.0 ghcr.io/<your-user>/nyampe-frontend:v1.0.0
-
-docker push ghcr.io/<your-user>/nyampe-backend:v1.0.0
-docker push ghcr.io/<your-user>/nyampe-frontend:v1.0.0
+scp -r c:/projects/absence_alip/k8s ubuntu@43.156.154.65:~/nyampe-k8s
 ```
-
-Then update `image:` in `k8s/04-backend.yaml` and `k8s/05-frontend.yaml` (and uncomment `imagePullSecrets` if your registry is private).
-
-### Option B — Direct Image Import on Single-Node K3s VPS (No Registry Needed)
-
-```bash
-# Save images locally and copy to VPS
-docker save nyampe-backend:v1.0.0 -o nyampe-backend.tar
-docker save nyampe-frontend:v1.0.0 -o nyampe-frontend.tar
-scp nyampe-backend.tar nyampe-frontend.tar user@your-vps:/tmp/
-
-# On the VPS, import into K3s containerd
-sudo k3s ctr images import /tmp/nyampe-backend.tar
-sudo k3s ctr images import /tmp/nyampe-frontend.tar
-```
-
-Make sure the image tags in `k8s/04-backend.yaml` and `k8s/05-frontend.yaml` match (with `imagePullPolicy: IfNotPresent`).
 
 ---
 
-## 2. Configure Domain, Timezone & Secrets
+## 2. Deploy Staging First (`attendance-staging`)
 
-1. **Update ConfigMap** (`k8s/01-configmap.yaml`):
-   - Set `TZ` (`Asia/Makassar`, `Asia/Jakarta`, or `Asia/Jayapura`). Also update `default-time-zone` in `k8s/03-mysql.yaml` if changing timezone.
-   - Set `CORS_ORIGINS` to your real domain (e.g., `https://attendance.yourdomain.com`).
-2. **Update Ingress** (`k8s/06-ingress.yaml`):
-   - Replace `attendance.example.com` with your real domain (DNS `A` record pointing to your VPS IP).
-   - Keep `ingressClassName: traefik` for default K3s, or change to `nginx` for `ingress-nginx` on kubeadm.
-3. **Create the Kubernetes Secret** (never commit `02-secret.yaml`):
+Run on your K3s VPS (`ubuntu@43.156.154.65`):
 
 ```bash
-kubectl apply -f k8s/00-namespace.yaml
+cd ~/nyampe-k8s/staging
 
-kubectl -n attendance create secret generic attendance-secret \
-  --from-literal=DB_USER=attendance_user \
+sudo kubectl apply -f 00-namespace.yaml
+sudo kubectl apply -f 01-configmap.yaml
+
+# Create staging secret (never commit real secrets)
+sudo kubectl -n attendance-staging create secret generic attendance-secret \
+  --from-literal=DB_USER=attendance_staging \
   --from-literal=DB_PASSWORD="$(openssl rand -base64 24)" \
   --from-literal=MYSQL_ROOT_PASSWORD="$(openssl rand -base64 24)" \
   --from-literal=JWT_SECRET="$(openssl rand -hex 32)"
+
+sudo kubectl apply -f 03-mysql.yaml
+sudo kubectl apply -f 04-backend.yaml
+sudo kubectl apply -f 05-frontend.yaml
+sudo kubectl apply -f 06-ingress.yaml
 ```
 
-*(Alternatively, copy `k8s/02-secret.example.yaml` to `k8s/02-secret.yaml`, edit the values, and run `kubectl apply -f k8s/02-secret.yaml`.)*
+Verify staging rollout:
+
+```bash
+sudo kubectl -n attendance-staging rollout status statefulset/mysql
+sudo kubectl -n attendance-staging rollout status deployment/backend
+sudo kubectl -n attendance-staging rollout status deployment/frontend
+sudo kubectl -n attendance-staging get pods,svc,ingress
+
+# Smoke test staging Ingress from the VPS
+curl -i -H "Host: staging.43.156.154.65.nip.io" http://127.0.0.1/api/health
+```
+
+Open **`http://staging.43.156.154.65.nip.io`** in your browser to test (demo logins seeded automatically: `admin`/`admin`, `instructor1`/`instructor1`, `karyawan1`/`karyawan1`).
 
 ---
 
-## 3. Deploy to Kubernetes
+## 3. Deploy Production (`attendance-prod`)
+
+Once staging is verified:
 
 ```bash
-kubectl apply -f k8s/00-namespace.yaml
-kubectl apply -f k8s/01-configmap.yaml
-# Ensure attendance-secret was created in step 2 before applying MySQL/Backend
-kubectl apply -f k8s/03-mysql.yaml
-kubectl apply -f k8s/04-backend.yaml
-kubectl apply -f k8s/05-frontend.yaml
-kubectl apply -f k8s/06-ingress.yaml
+cd ~/nyampe-k8s/prod
+
+sudo kubectl apply -f 00-namespace.yaml
+sudo kubectl apply -f 01-configmap.yaml
+
+# Create independent production secret
+sudo kubectl -n attendance-prod create secret generic attendance-secret \
+  --from-literal=DB_USER=attendance_prod \
+  --from-literal=DB_PASSWORD="$(openssl rand -base64 24)" \
+  --from-literal=MYSQL_ROOT_PASSWORD="$(openssl rand -base64 24)" \
+  --from-literal=JWT_SECRET="$(openssl rand -hex 32)"
+
+sudo kubectl apply -f 03-mysql.yaml
+sudo kubectl apply -f 04-backend.yaml
+sudo kubectl apply -f 05-frontend.yaml
+sudo kubectl apply -f 06-ingress.yaml
 ```
 
-Watch rollout progress:
+Verify prod rollout:
 
 ```bash
-kubectl -n attendance get pods -w
-kubectl -n attendance rollout status statefulset/mysql
-kubectl -n attendance rollout status deployment/backend
-kubectl -n attendance rollout status deployment/frontend
+sudo kubectl -n attendance-prod rollout status statefulset/mysql
+sudo kubectl -n attendance-prod rollout status deployment/backend
+sudo kubectl -n attendance-prod rollout status deployment/frontend
+sudo kubectl -n attendance-prod get pods,svc,ingress
+
+# Smoke test prod Ingress from the VPS
+curl -i http://127.0.0.1/api/health
 ```
 
----
+Open **`http://43.156.154.65`** in your browser.
 
-## 4. Enable HTTPS (Required for Geolocation)
+### Optional One-Time Initial Seed on Prod
 
-Browser HTML5 Geolocation is blocked on plain HTTP outside `localhost`. Install `cert-manager` on your cluster:
-
-```bash
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml
-```
-
-Copy `k8s/07-cluster-issuer.example.yaml`, set your email (and `ingressClassName`), and apply it:
+`ENABLE_SEED` defaults to `"false"` on prod so restarts never overwrite data or recreate demo accounts. If you want to seed the initial offices and admin accounts once on a fresh database:
 
 ```bash
-kubectl apply -f k8s/07-cluster-issuer.yaml
-kubectl -n attendance describe certificate attendance-tls
-```
-
----
-
-## 5. Initial Data Seeding (Optional, One-Time Only)
-
-`ENABLE_SEED` defaults to `"false"` in `01-configmap.yaml` so production restarts never overwrite or pollute data with demo accounts.
-
-If you want to seed the initial offices and accounts on a brand-new database:
-
-```bash
-# Temporarily run a one-off pod with ENABLE_SEED=true
-kubectl -n attendance set env deployment/backend ENABLE_SEED=true
-kubectl -n attendance rollout status deployment/backend
+sudo kubectl -n attendance-prod set env deployment/backend ENABLE_SEED=true
+sudo kubectl -n attendance-prod rollout status deployment/backend
 # Immediately disable seeding afterward!
-kubectl -n attendance set env deployment/backend ENABLE_SEED=false
+sudo kubectl -n attendance-prod set env deployment/backend ENABLE_SEED=false
 ```
 
-> **Security**: Immediately change the default passwords (`admin`, `admin2`, `admin_kendari`, `instructor1`, etc.) after first login.
+> **Security**: Immediately change default passwords after first login.
 
 ---
+
+## 4. Enable HTTPS Later (Required for Browser Geolocation)
+
+Browser HTML5 Geolocation is blocked on plain HTTP outside `localhost`. When ready for HTTPS (either with your own domain or free `nip.io` hostnames like `staging.43.156.154.65.nip.io` and `43.156.154.65.nip.io`):
+
+```bash
+# 1. Install cert-manager once per cluster
+sudo kubectl apply -f https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml
+
+# 2. Copy k8s/cluster-issuer.example.yaml, set your real email, and apply
+sudo kubectl apply -f ~/nyampe-k8s/cluster-issuer.yaml
+```
+
+Then uncomment the `cert-manager.io/cluster-issuer` annotation and `tls:` section in `k8s/staging/06-ingress.yaml` and/or `k8s/prod/06-ingress.yaml` and re-apply.
+
+---
+
+## 5. Release & Promotion Workflow (Staging → Prod)
+
+```bash
+# 1. Build & push new release tags from your dev machine
+docker build -t andyalyf/nyampe-backend:v1.1.0 -t andyalyf/nyampe-backend:latest ./backend
+docker build -t andyalyf/nyampe-frontend:v1.1.0 -t andyalyf/nyampe-frontend:latest ./frontend
+docker push andyalyf/nyampe-backend:v1.1.0 && docker push andyalyf/nyampe-backend:latest
+docker push andyalyf/nyampe-frontend:v1.1.0 && docker push andyalyf/nyampe-frontend:latest
+
+# 2. Roll out to staging first (pulls :latest)
+sudo kubectl -n attendance-staging rollout restart deployment/backend deployment/frontend
+
+# 3. After verifying staging, promote pinned version to prod
+sudo kubectl -n attendance-prod set image deployment/backend backend=andyalyf/nyampe-backend:v1.1.0
+sudo kubectl -n attendance-prod set image deployment/frontend frontend=andyalyf/nyampe-frontend:v1.1.0
+```
 
 ## 6. Useful Operations
 
 ```bash
 # View backend logs
-kubectl -n attendance logs -l app.kubernetes.io/name=backend -f
+sudo kubectl -n attendance-staging logs -l app.kubernetes.io/name=backend -f
+sudo kubectl -n attendance-prod logs -l app.kubernetes.io/name=backend -f
 
-# Port-forward locally for debugging without Ingress
-kubectl -n attendance port-forward svc/backend 8080:8080
-kubectl -n attendance port-forward svc/frontend 8081:80
-
-# MySQL backup
-kubectl -n attendance exec statefulset/mysql -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -u root attendance_db' > backup.sql
-
-# Rolling update after pushing a new image tag
-kubectl -n attendance set image deployment/backend backend=ghcr.io/<your-user>/nyampe-backend:v1.0.1
-kubectl -n attendance set image deployment/frontend frontend=ghcr.io/<your-user>/nyampe-frontend:v1.0.1
+# MySQL backup (prod)
+sudo kubectl -n attendance-prod exec statefulset/mysql -- \
+  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -u root attendance_db' > prod-backup.sql
 ```

@@ -11,7 +11,10 @@ backend/attendance-server
 
 # Kubernetes secrets (never commit live credentials)
 k8s/02-secret.yaml
+k8s/**/02-secret.yaml
 k8s/*.secret.yaml
+k8s/**/*.secret.yaml
+k8s/cluster-issuer.yaml
 
 # Environment files
 .env

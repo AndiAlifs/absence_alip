@@ -1,0 +1,40 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: attendance-ingress
+  namespace: attendance-prod
+  labels:
+    app.kubernetes.io/part-of: nyampe-attendance
+    environment: prod
+  annotations:
+    # Uncomment once cert-manager + ClusterIssuer are installed for HTTPS (required for browser Geolocation):
+    # cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    # nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  # K3s ships with Traefik by default; change to "nginx" if using ingress-nginx on kubeadm
+  ingressClassName: traefik
+  # Uncomment when ready for HTTPS with your domain (or 43.156.154.65.nip.io):
+  # tls:
+  #   - hosts:
+  #       - attendance.yourdomain.com
+  #     secretName: attendance-prod-tls
+  rules:
+    # Catch-all rule serves http://43.156.154.65 directly (while staging.43.156.154.65.nip.io
+    # routes to attendance-staging). Add "host: attendance.yourdomain.com" once you attach a domain.
+    - http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
