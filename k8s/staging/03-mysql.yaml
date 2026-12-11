@@ -16,8 +16,6 @@ data:
     max_connections=100
     innodb_buffer_pool_size=128M
     innodb_flush_log_at_trx_commit=2
-    sync_binlog=0
-    performance_schema=OFF
     skip-name-resolve
 ---
 apiVersion: v1
@@ -79,23 +77,17 @@ spec:
         environment: staging
     spec:
       terminationGracePeriodSeconds: 30
-      # Run directly as mysql (999:999) so docker-entrypoint.sh skips gosu completely
       securityContext:
         fsGroup: 999
       containers:
         - name: mysql
-          image: mysql:8.0
+          image: mariadb:11.4
           imagePullPolicy: IfNotPresent
           securityContext:
             runAsNonRoot: true
             runAsUser: 999
             runAsGroup: 999
             allowPrivilegeEscalation: false
-          # Cap NOFILE to avoid mysqld over-allocating on containerd's 1073741816 default limit
-          command:
-            - sh
-            - -c
-            - ulimit -n 65536 && exec docker-entrypoint.sh mysqld
           ports:
             - name: mysql
               containerPort: 3306
@@ -105,22 +97,22 @@ spec:
                 configMapKeyRef:
                   name: attendance-config
                   key: TZ
-            - name: MYSQL_DATABASE
+            - name: MARIADB_DATABASE
               valueFrom:
                 configMapKeyRef:
                   name: attendance-config
                   key: DB_NAME
-            - name: MYSQL_USER
+            - name: MARIADB_USER
               valueFrom:
                 secretKeyRef:
                   name: attendance-secret
                   key: DB_USER
-            - name: MYSQL_PASSWORD
+            - name: MARIADB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: attendance-secret
                   key: DB_PASSWORD
-            - name: MYSQL_ROOT_PASSWORD
+            - name: MARIADB_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: attendance-secret
@@ -135,38 +127,38 @@ spec:
           startupProbe:
             exec:
               command:
-                - sh
-                - -c
-                - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -u root --silent
-            initialDelaySeconds: 15
+                - healthcheck.sh
+                - --connect
+                - --innodb_initialized
+            initialDelaySeconds: 10
             periodSeconds: 5
             timeoutSeconds: 5
-            failureThreshold: 90
+            failureThreshold: 30
           readinessProbe:
             exec:
               command:
-                - sh
-                - -c
-                - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -u root --silent
+                - healthcheck.sh
+                - --connect
+                - --innodb_initialized
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
             exec:
               command:
-                - sh
-                - -c
-                - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -u root --silent
+                - healthcheck.sh
+                - --connect
+                - --innodb_initialized
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 3
           resources:
             requests:
-              cpu: 150m
-              memory: 256Mi
+              cpu: 100m
+              memory: 192Mi
             limits:
               cpu: 1000m
-              memory: 768Mi
+              memory: 512Mi
       volumes:
         - name: mysql-config
           configMap:

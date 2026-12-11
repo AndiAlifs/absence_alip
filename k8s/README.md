@@ -150,7 +150,7 @@ sudo kubectl -n attendance-prod set image deployment/frontend frontend=andyalyf/
 sudo kubectl -n attendance-staging logs -l app.kubernetes.io/name=backend -f
 sudo kubectl -n attendance-prod logs -l app.kubernetes.io/name=backend -f
 
-# MySQL backup (prod)
+# Database backup (prod)
 sudo kubectl -n attendance-prod exec statefulset/mysql -- \
-  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -u root attendance_db' > prod-backup.sql
+  sh -c 'mariadb-dump -u root -p"$MARIADB_ROOT_PASSWORD" attendance_db' > prod-backup.sql
 ```
