@@ -17,4 +17,4 @@ data:
   ENABLE_MIGRATE: "true"
   # Enabled on staging so demo accounts & sample offices are ready for testing
   ENABLE_SEED: "true"
-  CORS_ORIGINS: "http://staging.43.156.154.65.nip.io,https://staging.43.156.154.65.nip.io"
+  CORS_ORIGINS: "http://staging-attendance.43.156.154.65.nip.io,https://staging-attendance.43.156.154.65.nip.io"

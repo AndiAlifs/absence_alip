@@ -107,8 +107,15 @@ Located in `handlers/attendance.go` `ClockIn()`:
 - **No registration UI** — create users via `POST /api/register` (Postman/cURL)
 
 ## Common Gotchas
-- **CORS** is hardcoded in `main.go` for `localhost:4200` and `43.163.107.154` — add new origins there
-- **Geolocation testing**: use browser DevTools → Sensors → Location to override coordinates
+- **CORS** is configurable via `CORS_ORIGINS` env var in `backend/main.go` (defaults to `http://localhost:4200,http://43.163.107.154`); same-origin Ingress/gateway routing (`/api` + `/`) avoids CORS issues
+- **Seeding (`ENABLE_SEED`)** is gated in `backend/main.go` (defaults to `false` when `GIN_MODE=release`, `true` in local dev) so production pods don't recreate weak demo accounts on restart
+- **Geolocation testing**: use browser DevTools → Sensors → Location to override coordinates; production GPS clock-in requires **HTTPS** (browsers block Geolocation on plain HTTP outside `localhost`)
 - `OfficeID` on `User` is for display/reference only; clock-in validation ignores it
 - `ManagerOffice` constraints (min 1, max 4) are enforced in handler code, not as DB constraints
 - JWT tokens expire after 24h; no refresh token mechanism exists
+
+## Kubernetes & Docker Deployment Notes
+- **Local Docker testing**: run `docker compose up -d` (`http://localhost:8090` via local Nginx gateway, `8091` direct backend) — avoids port `8080` conflicts and groups containers under `nyampe-attendance`
+- **K3s manifests**: split into `k8s/staging/` (`attendance-staging` → `staging-attendance.43.156.154.65.nip.io`) and `k8s/prod/` (`attendance-prod` → `http://43.156.154.65`); Docker Hub images under `andyalyf/nyampe-backend` and `andyalyf/nyampe-frontend`
+- **Database image (`mariadb:11.4`)**: runs non-root (`999:999` + `fsGroup: 999`) to bypass `gosu` hangs, exposes Service `mysql:3306`, and uses `healthcheck.sh --connect --innodb_initialized`
+- **Ubuntu 26.04 (Linux 7.0) + K3s AppArmor gotcha**: stacked profile `cri-containerd.apparmor.d//&unconfined` silently blocks intra-container signals during DB bootstrap (`Signal handler thread did not exit in a timely manner`). Requires `kernel.apparmor_restrict_unprivileged_unconfined = 0` on the K3s host (or pod `appArmorProfile: Unconfined`). See [k8s/LESSONS_LEARNED.md](k8s/LESSONS_LEARNED.md) for full details and troubleshooting runbook.

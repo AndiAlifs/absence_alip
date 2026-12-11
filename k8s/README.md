@@ -4,7 +4,7 @@ Plain Kubernetes YAML manifests for deploying **NYAMPE (`absence_alip`)** into t
 
 | Environment | Directory | Namespace | Images | Replicas | MySQL PVC | `ENABLE_SEED` | URL |
 |---|---|---|---|---|---|---|---|
-| **Staging** | `k8s/staging/` | `attendance-staging` | `andyalyf/nyampe-*:latest` | 1 / 1 | `5Gi` | `true` | `http://staging.43.156.154.65.nip.io` |
+| **Staging** | `k8s/staging/` | `attendance-staging` | `andyalyf/nyampe-*:latest` | 1 / 1 | `5Gi` | `true` | `http://staging-attendance.43.156.154.65.nip.io` |
 | **Prod** | `k8s/prod/` | `attendance-prod` | `andyalyf/nyampe-*:v1.0.0` | 2 / 2 | `10Gi` | `false` | `http://43.156.154.65` |
 
 ---
@@ -51,10 +51,10 @@ sudo kubectl -n attendance-staging rollout status deployment/frontend
 sudo kubectl -n attendance-staging get pods,svc,ingress
 
 # Smoke test staging Ingress from the VPS
-curl -i -H "Host: staging.43.156.154.65.nip.io" http://127.0.0.1/api/health
+curl -i -H "Host: staging-attendance.43.156.154.65.nip.io" http://127.0.0.1/api/health
 ```
 
-Open **`http://staging.43.156.154.65.nip.io`** in your browser to test (demo logins seeded automatically: `admin`/`admin`, `instructor1`/`instructor1`, `karyawan1`/`karyawan1`).
+Open **`http://staging-attendance.43.156.154.65.nip.io`** in your browser to test (demo logins seeded automatically: `admin`/`admin`, `instructor1`/`instructor1`, `karyawan1`/`karyawan1`).
 
 ---
 
@@ -112,7 +112,7 @@ sudo kubectl -n attendance-prod set env deployment/backend ENABLE_SEED=false
 
 ## 4. Enable HTTPS Later (Required for Browser Geolocation)
 
-Browser HTML5 Geolocation is blocked on plain HTTP outside `localhost`. When ready for HTTPS (either with your own domain or free `nip.io` hostnames like `staging.43.156.154.65.nip.io` and `43.156.154.65.nip.io`):
+Browser HTML5 Geolocation is blocked on plain HTTP outside `localhost`. When ready for HTTPS (either with your own domain or free `nip.io` hostnames like `staging-attendance.43.156.154.65.nip.io` and `43.156.154.65.nip.io`):
 
 ```bash
 # 1. Install cert-manager once per cluster
@@ -154,3 +154,9 @@ sudo kubectl -n attendance-prod logs -l app.kubernetes.io/name=backend -f
 sudo kubectl -n attendance-prod exec statefulset/mysql -- \
   sh -c 'mariadb-dump -u root -p"$MARIADB_ROOT_PASSWORD" attendance_db' > prod-backup.sql
 ```
+
+---
+
+## Troubleshooting & Lessons Learned
+
+See [LESSONS_LEARNED.md](./LESSONS_LEARNED.md) for documented VPS/K3s gotchas (including the Ubuntu 26.04 / Linux 7.0 AppArmor `cri-containerd.apparmor.d//&unconfined` signal-blocking fix).
