@@ -1,0 +1,136 @@
+name: Deploy Production
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release version tag to build & deploy (e.g. v1.0.1)"
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  build-and-push:
+    name: Build & Push Production Images
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve and validate release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]; then
+            echo "Invalid release tag: '$TAG' (expected semver like v1.0.1)" >&2
+            exit 1
+          fi
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/nyampe-backend:${{ steps.meta.outputs.release_tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/nyampe-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build and push frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/nyampe-frontend:${{ steps.meta.outputs.release_tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/nyampe-frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  deploy:
+    name: Deploy to K3s (attendance-prod)
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://absenhandayani.aleep.my.id
+    steps:
+      - name: Deploy to production with automatic rollback on failure
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          RELEASE_TAG: ${{ needs.build-and-push.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new "${VPS_USER}@${VPS_HOST}" \
+            "RELEASE_TAG='${RELEASE_TAG}' DOCKERHUB_USERNAME='${DOCKERHUB_USERNAME}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          KUBECTL="kubectl"
+          if [ "$(id -u)" -ne 0 ]; then
+            KUBECTL="sudo kubectl"
+          fi
+
+          NS="attendance-prod"
+          rollback() {
+            echo "Deployment or health check failed — rolling back attendance-prod..." >&2
+            $KUBECTL -n "$NS" rollout undo deployment/backend || true
+            $KUBECTL -n "$NS" rollout undo deployment/frontend || true
+            $KUBECTL -n "$NS" rollout status deployment/backend --timeout=120s || true
+            $KUBECTL -n "$NS" rollout status deployment/frontend --timeout=120s || true
+            exit 1
+          }
+
+          $KUBECTL -n "$NS" set image deployment/backend "backend=${DOCKERHUB_USERNAME}/nyampe-backend:${RELEASE_TAG}"
+          $KUBECTL -n "$NS" set image deployment/frontend "frontend=${DOCKERHUB_USERNAME}/nyampe-frontend:${RELEASE_TAG}"
+
+          $KUBECTL -n "$NS" rollout status deployment/backend --timeout=120s || rollback
+          $KUBECTL -n "$NS" rollout status deployment/frontend --timeout=120s || rollback
+
+          # Live HTTPS smoke test
+          for i in 1 2 3 4 5; do
+            if curl -fsS https://absenhandayani.aleep.my.id/api/health; then
+              echo ""
+              echo "Production deployed cleanly with ${RELEASE_TAG}"
+              exit 0
+            fi
+            sleep 3
+          done
+          rollback
+          REMOTE

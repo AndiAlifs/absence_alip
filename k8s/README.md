@@ -160,3 +160,41 @@ sudo kubectl -n attendance-prod exec statefulset/mysql -- \
 ## Troubleshooting & Lessons Learned
 
 See [LESSONS_LEARNED.md](./LESSONS_LEARNED.md) for documented VPS/K3s gotchas (including the Ubuntu 26.04 / Linux 7.0 AppArmor `cri-containerd.apparmor.d//&unconfined` signal-blocking fix).
+
+---
+
+## CI/CD with GitHub Actions
+
+Four workflows live under `.github/workflows/`:
+
+| Workflow | Trigger | What It Does |
+|---|---|---|
+| `ci.yml` | Every PR & push to `main` | Runs `go vet`, `go test -race`, `go build`, Angular prod build, and `kubeconform -strict` in parallel |
+| `deploy-staging.yml` | Push to `main` (`backend/`, `frontend/`, `k8s/staging/`) or manual | Runs CI → builds/pushes `sha-<commit>` & `:latest` → deploys to `attendance-staging` (respects paused `replicas=0` unless `wake_if_paused=true`) |
+| `deploy-prod.yml` | Push tag `v*` (e.g. `v1.0.1`) or manual | Runs CI → builds/pushes pinned `vX.Y.Z` → deploys to `attendance-prod` → verifies `https://absenhandayani.aleep.my.id/api/health` (auto-rolls back on failure) |
+| `rollback.yml` | Manual (`workflow_dispatch`) | Rolls back `prod` or `staging` to previous revision or a specific tag |
+
+### One-Time Setup
+
+1. **Generate a dedicated SSH deploy key** (on your VPS or PC):
+   ```bash
+   ssh-keygen -t ed25519 -C "github-actions-nyampe" -f ~/.ssh/nyampe_deploy -N ""
+   # Add public key to VPS ~/.ssh/authorized_keys (for ubuntu or root)
+   cat ~/.ssh/nyampe_deploy.pub >> ~/.ssh/authorized_keys
+   # Print private key to paste into GitHub Secret VPS_SSH_KEY
+   cat ~/.ssh/nyampe_deploy
+   ```
+2. **Create a Docker Hub Access Token**:
+   - Docker Hub → Account Settings → Personal Access Tokens → Generate New Token (`Read & Write`).
+3. **Add 5 GitHub Repository Secrets** (`Settings → Secrets and variables → Actions → New repository secret`):
+   - `DOCKERHUB_USERNAME` = `andyalyf`
+   - `DOCKERHUB_TOKEN` = *(token from step 2)*
+   - `VPS_HOST` = `43.156.154.65`
+   - `VPS_USER` = `ubuntu` *(or `root`)*
+   - `VPS_SSH_KEY` = *(full private key contents including `-----BEGIN OPENSSH PRIVATE KEY-----`)*
+4. **Release to Production**:
+   ```bash
+   git tag v1.0.1
+   git push origin v1.0.1
+   ```
+   *(Or click **Actions → Deploy Production → Run workflow** in GitHub.)*
