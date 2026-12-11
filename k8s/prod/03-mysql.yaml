@@ -76,11 +76,19 @@ spec:
         environment: prod
     spec:
       terminationGracePeriodSeconds: 30
+      # Run directly as mysql (999:999) so docker-entrypoint.sh skips gosu completely
+      securityContext:
+        fsGroup: 999
       containers:
         - name: mysql
           image: mysql:8.0
           imagePullPolicy: IfNotPresent
-          # Cap NOFILE to avoid gosu/mysqld spinning on containerd's 1073741816 default limit
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+          # Cap NOFILE to avoid mysqld over-allocating on containerd's 1073741816 default limit
           command:
             - sh
             - -c
@@ -130,7 +138,7 @@ spec:
             initialDelaySeconds: 15
             periodSeconds: 5
             timeoutSeconds: 5
-            failureThreshold: 30
+            failureThreshold: 90
           readinessProbe:
             exec:
               command:
