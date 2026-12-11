@@ -14,15 +14,15 @@ metadata:
 spec:
   # K3s ships with Traefik by default; change to "nginx" if using ingress-nginx on kubeadm
   ingressClassName: traefik
-  # Uncomment when ready for HTTPS with your domain (or 43.156.154.65.nip.io):
+  # Uncomment when ready for HTTPS on prod-attendance.43.156.154.65.nip.io (or your custom domain):
   # tls:
   #   - hosts:
-  #       - attendance.yourdomain.com
+  #       - prod-attendance.43.156.154.65.nip.io
   #     secretName: attendance-prod-tls
   rules:
-    # Catch-all rule serves http://43.156.154.65 directly (while staging.43.156.154.65.nip.io
-    # routes to attendance-staging). Add "host: attendance.yourdomain.com" once you attach a domain.
-    - http:
+    # nip.io resolves prod-attendance.43.156.154.65.nip.io -> 43.156.154.65 automatically with zero DNS setup.
+    - host: prod-attendance.43.156.154.65.nip.io
+      http:
         paths:
           - path: /api
             pathType: Prefix

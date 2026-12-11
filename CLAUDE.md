@@ -116,6 +116,6 @@ Located in `handlers/attendance.go` `ClockIn()`:
 
 ## Kubernetes & Docker Deployment Notes
 - **Local Docker testing**: run `docker compose up -d` (`http://localhost:8090` via local Nginx gateway, `8091` direct backend) — avoids port `8080` conflicts and groups containers under `nyampe-attendance`
-- **K3s manifests**: split into `k8s/staging/` (`attendance-staging` → `staging-attendance.43.156.154.65.nip.io`) and `k8s/prod/` (`attendance-prod` → `http://43.156.154.65`); Docker Hub images under `andyalyf/nyampe-backend` and `andyalyf/nyampe-frontend`
+- **K3s manifests**: split into `k8s/staging/` (`attendance-staging` → `staging-attendance.43.156.154.65.nip.io`) and `k8s/prod/` (`attendance-prod` → `prod-attendance.43.156.154.65.nip.io`); Docker Hub images under `andyalyf/nyampe-backend` and `andyalyf/nyampe-frontend`
 - **Database image (`mariadb:11.4`)**: runs non-root (`999:999` + `fsGroup: 999`) to bypass `gosu` hangs, exposes Service `mysql:3306`, and uses `healthcheck.sh --connect --innodb_initialized`
 - **Ubuntu 26.04 (Linux 7.0) + K3s AppArmor gotcha**: stacked profile `cri-containerd.apparmor.d//&unconfined` silently blocks intra-container signals during DB bootstrap (`Signal handler thread did not exit in a timely manner`). Requires `kernel.apparmor_restrict_unprivileged_unconfined = 0` on the K3s host (or pod `appArmorProfile: Unconfined`). See [k8s/LESSONS_LEARNED.md](k8s/LESSONS_LEARNED.md) for full details and troubleshooting runbook.

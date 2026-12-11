@@ -5,7 +5,7 @@ Plain Kubernetes YAML manifests for deploying **NYAMPE (`absence_alip`)** into t
 | Environment | Directory | Namespace | Images | Replicas | MySQL PVC | `ENABLE_SEED` | URL |
 |---|---|---|---|---|---|---|---|
 | **Staging** | `k8s/staging/` | `attendance-staging` | `andyalyf/nyampe-*:latest` | 1 / 1 | `5Gi` | `true` | `http://staging-attendance.43.156.154.65.nip.io` |
-| **Prod** | `k8s/prod/` | `attendance-prod` | `andyalyf/nyampe-*:v1.0.0` | 2 / 2 | `10Gi` | `false` | `http://43.156.154.65` |
+| **Prod** | `k8s/prod/` | `attendance-prod` | `andyalyf/nyampe-*:v1.0.0` | 2 / 2 | `10Gi` | `false` | `http://prod-attendance.43.156.154.65.nip.io` |
 
 ---
 
@@ -90,10 +90,10 @@ sudo kubectl -n attendance-prod rollout status deployment/frontend
 sudo kubectl -n attendance-prod get pods,svc,ingress
 
 # Smoke test prod Ingress from the VPS
-curl -i http://127.0.0.1/api/health
+curl -i -H "Host: prod-attendance.43.156.154.65.nip.io" http://127.0.0.1/api/health
 ```
 
-Open **`http://43.156.154.65`** in your browser.
+Open **`http://prod-attendance.43.156.154.65.nip.io`** in your browser.
 
 ### Optional One-Time Initial Seed on Prod
 
@@ -112,7 +112,7 @@ sudo kubectl -n attendance-prod set env deployment/backend ENABLE_SEED=false
 
 ## 4. Enable HTTPS Later (Required for Browser Geolocation)
 
-Browser HTML5 Geolocation is blocked on plain HTTP outside `localhost`. When ready for HTTPS (either with your own domain or free `nip.io` hostnames like `staging-attendance.43.156.154.65.nip.io` and `43.156.154.65.nip.io`):
+Browser HTML5 Geolocation is blocked on plain HTTP outside `localhost`. When ready for HTTPS (either with your own domain or free `nip.io` hostnames like `staging-attendance.43.156.154.65.nip.io` and `prod-attendance.43.156.154.65.nip.io`):
 
 ```bash
 # 1. Install cert-manager once per cluster
