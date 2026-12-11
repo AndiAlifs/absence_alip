@@ -5,7 +5,7 @@ Plain Kubernetes YAML manifests for deploying **NYAMPE (`absence_alip`)** into t
 | Environment | Directory | Namespace | Images | Replicas | MySQL PVC | `ENABLE_SEED` | URL |
 |---|---|---|---|---|---|---|---|
 | **Staging** | `k8s/staging/` | `attendance-staging` | `andyalyf/nyampe-*:latest` | 1 / 1 | `5Gi` | `true` | `http://staging-attendance.43.156.154.65.nip.io` |
-| **Prod** | `k8s/prod/` | `attendance-prod` | `andyalyf/nyampe-*:v1.0.0` | 2 / 2 | `10Gi` | `false` | `https://absenhandayani.aleep.my.id` |
+| **Prod** | `k8s/prod/` | `attendance-prod` | `andyalyf/nyampe-*:v1.0.0` | 1 / 1 | `10Gi` | `false` | `https://absenhandayani.aleep.my.id` |
 
 ---
 
